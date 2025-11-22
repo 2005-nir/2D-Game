@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Click Frenzy (Nirmali)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the "crazy" neon look */
+        @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700&display=swap');
+
+        body {
+            font-family: 'Chakra Petch', sans-serif;
+            background-color: #0d001a; /* Very dark purple */
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            cursor: crosshair;
+        }
+
+        #game-container {
+            width: 90vw;
+            max-width: 900px;
+            height: 70vh;
+            max-height: 700px;
+            background-color: #000000;
+            border: 4px solid #5a189a;
+            box-shadow: 0 0 20px #5a189a, inset 0 0 10px #5a189a;
+            border-radius: 12px;
+            position: relative;
+            overflow: hidden;
+            touch-action: none; /* Prevents unwanted scrolling on touch devices */
+        }
+
+        /* Neon Target Style */
+        .target {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: transform 0.1s ease-out, opacity 0.3s ease-in-out;
+            animation: pulse 1.5s infinite alternate;
+            user-select: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        /* Specific Color Neon Effects */
+        .color-blue {
+            background-color: #00f;
+            box-shadow: 0 0 5px #00f, 0 0 15px #00f, 0 0 30px #00f, 0 0 40px #00f;
+            border: 2px solid #33f;
+        }
+        .color-pink {
+            background-color: #f0f;
+            box-shadow: 0 0 5px #f0f, 0 0 15px #f0f, 0 0 30px #f0f, 0 0 40px #f0f;
+            border: 2px solid #f3f;
+        }
+        .color-green {
+            background-color: #0f0;
+            box-shadow: 0 0 5px #0f0, 0 0 15px #0f0, 0 0 30px #0f0, 0 0 40px #0f0;
+            border: 2px solid #3f3;
+        }
+        .color-orange {
+            background-color: #ff8c00;
+            box-shadow: 0 0 5px #ff8c00, 0 0 15px #ff8c00, 0 0 30px #ff8c00, 0 0 40px #ff8c00;
+            border: 2px solid #ffb03a;
+        }
+
+        /* Animation for the targets */
+        @keyframes pulse {
+            from { transform: scale(0.9); opacity: 1; }
+            to { transform: scale(1.1); opacity: 0.8; }
+        }
+
+        /* Score Pop-up effect */
+        .score-popup {
+            position: absolute;
+            font-size: 20px;
+            color: #00ffff;
+            text-shadow: 0 0 5px #00ffff;
+            animation: fly-up 1s ease-out forwards;
+            pointer-events: none;
+            z-index: 1000;
+        }
+
+        @keyframes fly-up {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-50px); opacity: 0; }
+        }
+
+        /* Game Over Modal */
+        #game-over-modal {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.85);
+            display: none; /* Controlled by JS */
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            border-radius: 12px;
+        }
+
+        .neon-title {
+            text-shadow: 0 0 10px #f0f, 0 0 20px #f0f, 0 0 40px #f0f;
+            color: #fff;
+        }
+
+        .neon-button {
+            transition: all 0.3s ease;
+            box-shadow: 0 0 10px #0ff;
+            text-shadow: 0 0 5px #0ff;
+        }
+        .neon-button:hover {
+            box-shadow: 0 0 20px #0ff, 0 0 40px #0ff;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="absolute top-4 left-4 p-4 rounded-lg bg-black/50 text-white shadow-2xl z-30 border border-purple-500">
+        <h2 class="text-2xl neon-title">Score: <span id="score-display">0</span></h2>
+        <h2 class="text-2xl neon-title">Time: <span id="time-display">60</span>s</h2>
+    </div>
+
+    <!-- The main game area (the "Canvas") -->
+    <div id="game-container">
+        <!-- Game targets will be dynamically placed here -->
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="game-over-modal" class="text-center">
+        <h1 class="text-6xl mb-4 neon-title">GAME OVER</h1>
+        <p class="text-4xl text-white mb-8">Final Score: <span id="final-score" class="text-yellow-400">0</span></p>
+        <button id="restart-button" class="neon-button bg-pink-600 hover:bg-pink-700 text-white font-bold py-3 px-6 rounded-full text-2xl">
+            RESTART FRENZY
+        </button>
+    </div>
+
+    <script type="module">
+        // --- Game Configuration ---
+        const GAME_DURATION = 60; // seconds
+        const MAX_TARGETS = 10;
+        const TARGET_LIFESPAN = 1500; // ms
+        const MIN_SPAWN_INTERVAL = 300; // ms
+        const MAX_SPAWN_INTERVAL = 800; // ms
+        const TARGET_COLORS = ['blue', 'pink', 'green', 'orange'];
+
+        // --- DOM Elements ---
+        const gameContainer = document.getElementById('game-container');
+        const scoreDisplay = document.getElementById('score-display');
+        const timeDisplay = document.getElementById('time-display');
+        const gameOverModal = document.getElementById('game-over-modal');
+        const finalScoreDisplay = document.getElementById('final-score');
+        const restartButton = document.getElementById('restart-button');
+
+        // --- Game State ---
+        let score = 0;
+        let timeLeft = GAME_DURATION;
+        let gameInterval = null;
+        let spawnTimeout = null;
+        let isGameRunning = false;
+        let targetCounter = 0;
+
+        /**
+         * Utility function to get a random integer between min and max (inclusive).
+         */
+        const getRandomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+        /**
+         * Creates a score pop-up animation when a target is clicked.
+         * @param {number} x - The x position of the click.
+         * @param {number} y - The y position of the click.
+         */
+        const createScorePopup = (x, y) => {
+            const popup = document.createElement('div');
+            popup.className = 'score-popup';
+            popup.textContent = '+100';
+            popup.style.left = `${x}px`;
+            popup.style.top = `${y}px`;
+            gameContainer.appendChild(popup);
+
+            // Clean up the element after the animation finishes
+            setTimeout(() => popup.remove(), 1000);
+        };
+
+        /**
+         * Handles the click/tap on a target.
+         * @param {Event} event - The event object.
+         */
+        const handleTargetClick = (event) => {
+            if (!isGameRunning) return;
+
+            const target = event.currentTarget;
+            const targetId = target.dataset.id;
+            const rect = target.getBoundingClientRect();
+            const containerRect = gameContainer.getBoundingClientRect();
+            
+            // Calculate relative position for the score popup
+            const x = rect.left + rect.width / 2 - containerRect.left;
+            const y = rect.top + rect.height / 2 - containerRect.top;
+
+            // Remove the target visually and from the container
+            target.style.opacity = '0';
+            target.style.transform = 'scale(1.5)';
+            target.remove();
+
+            // Increase score and show pop-up
+            score += 100;
+            scoreDisplay.textContent = score;
+            createScorePopup(x, y);
+
+            // Clear the auto-removal timer to prevent errors if clicked right before removal
+            const removalTimeoutId = target.dataset.timeout;
+            if (removalTimeoutId) {
+                clearTimeout(parseInt(removalTimeoutId, 10));
+            }
+        };
+
+        /**
+         * Creates and places a new moving target.
+         */
+        const createTarget = () => {
+            if (!isGameRunning) return;
+
+            const containerRect = gameContainer.getBoundingClientRect();
+            if (gameContainer.children.length >= MAX_TARGETS) {
+                // Too many targets, skip spawn
+                scheduleNextSpawn();
+                return;
+            }
+
+            const size = getRandomInt(30, 60); // Random size
+            const color = TARGET_COLORS[getRandomInt(0, TARGET_COLORS.length - 1)];
+
+            const target = document.createElement('div');
+            target.className = `target color-${color} shadow-lg`;
+            target.dataset.id = targetCounter++;
+            target.style.width = `${size}px`;
+            target.style.height = `${size}px`;
+            target.style.lineHeight = `${size}px`;
+            target.style.color = 'black'; // Text color for contrast
+
+            // Initial random position (ensure it's well within bounds)
+            const padding = 50;
+            const initialX = getRandomInt(padding, containerRect.width - size - padding);
+            const initialY = getRandomInt(padding, containerRect.height - size - padding);
+
+            target.style.left = `${initialX}px`;
+            target.style.top = `${initialY}px`;
+            target.textContent = '⚡'; // Fun emoji target
+
+            target.addEventListener('click', handleTargetClick);
+            target.addEventListener('touchstart', handleTargetClick, { passive: false }); // For mobile touch
+
+            gameContainer.appendChild(target);
+
+            // --- Movement Logic (The "Crazy" Part) ---
+            const duration = getRandomInt(1000, 3000); // ms for movement cycle
+            const maxTravel = getRandomInt(50, 200); // Max pixels to travel in one step
+            
+            let currentX = initialX;
+            let currentY = initialY;
+
+            const moveTarget = () => {
+                if (!target.parentElement) return; // Stop if removed
+
+                // Calculate a new, random destination near the current position
+                const destX = currentX + getRandomInt(-maxTravel, maxTravel);
+                const destY = currentY + getRandomInt(-maxTravel, maxTravel);
+                
+                // Clamp destination within container bounds
+                const newX = Math.max(padding, Math.min(containerRect.width - size - padding, destX));
+                const newY = Math.max(padding, Math.min(containerRect.height - size - padding, destY));
+
+                target.style.transition = `left ${duration}ms ease-in-out, top ${duration}ms ease-in-out`;
+                target.style.left = `${newX}px`;
+                target.style.top = `${newY}px`;
+
+                currentX = newX;
+                currentY = newY;
+                
+                // Loop movement
+                setTimeout(moveTarget, duration);
+            };
+
+            // Start movement after a small delay
+            setTimeout(moveTarget, 50);
+
+            // Set a timer for the target to disappear if not clicked (failure)
+            const removalTimeout = setTimeout(() => {
+                if (target.parentElement) {
+                    // Optional: Decrease score for missed target
+                    // score = Math.max(0, score - 50);
+                    // scoreDisplay.textContent = score;
+
+                    // Fade out and remove
+                    target.style.opacity = '0';
+                    target.style.transform = 'scale(0.5)';
+                    setTimeout(() => target.remove(), 300);
+                }
+            }, TARGET_LIFESPAN);
+            
+            target.dataset.timeout = removalTimeout;
+            scheduleNextSpawn();
+        };
+
+        /**
+         * Schedules the next target spawn.
+         */
+        const scheduleNextSpawn = () => {
+            if (!isGameRunning) return;
+
+            const nextInterval = getRandomInt(MIN_SPAWN_INTERVAL, MAX_SPAWN_INTERVAL);
+            spawnTimeout = setTimeout(createTarget, nextInterval);
+        };
+
+        /**
+         * The main game timer loop.
+         */
+        const gameTick = () => {
+            if (!isGameRunning) return;
+
+            timeLeft--;
+            timeDisplay.textContent = timeLeft;
+
+            if (timeLeft <= 0) {
+                endGame();
+            }
+        };
+
+        /**
+         * Starts the game.
+         */
+        const startGame = () => {
+            // Reset state
+            score = 0;
+            timeLeft = GAME_DURATION;
+            isGameRunning = true;
+            scoreDisplay.textContent = score;
+            timeDisplay.textContent = timeLeft;
+            gameOverModal.style.display = 'none';
+            gameContainer.innerHTML = ''; // Clear old targets
+
+            // Start main timer
+            gameInterval = setInterval(gameTick, 1000);
+
+            // Start target spawning loop
+            scheduleNextSpawn();
+
+            // Create initial targets immediately
+            for (let i = 0; i < 3; i++) {
+                setTimeout(createTarget, i * 200);
+            }
+        };
+
+        /**
+         * Ends the game and shows the final score.
+         */
+        const endGame = () => {
+            isGameRunning = false;
+            clearInterval(gameInterval);
+            clearTimeout(spawnTimeout);
+
+            // Clear all movement/removal timeouts for existing targets
+            Array.from(gameContainer.children).forEach(target => {
+                const timeoutId = target.dataset.timeout;
+                if (timeoutId) clearTimeout(parseInt(timeoutId, 10));
+                target.removeEventListener('click', handleTargetClick);
+                target.removeEventListener('touchstart', handleTargetClick);
+                // Remove the elements gracefully
+                target.style.opacity = '0';
+                target.style.transform = 'scale(0.5)';
+                setTimeout(() => target.remove(), 300);
+            });
+
+
+            finalScoreDisplay.textContent = score;
+            gameOverModal.style.display = 'flex';
+        };
+
+        // --- Event Listeners ---
+        restartButton.addEventListener('click', startGame);
+
+        // Start the game for the first time on load (it immediately ends and shows the 'Restart' button)
+        window.onload = () => {
+            endGame(); 
+            // Hide initial time/score and show restart button clearly
+            timeDisplay.textContent = GAME_DURATION; 
+            scoreDisplay.textContent = 0;
+            gameOverModal.style.display = 'flex';
+        };
+
+    </script>
+</body>
+</html>
